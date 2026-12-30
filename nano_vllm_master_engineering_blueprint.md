@@ -1,3 +1,10 @@
+# Historical engineering blueprint
+
+This document records the original design goals. The implemented project is an
+experimental learning engine, not a production-grade serving system. Refer to
+README.md for implemented features, supported models, measured results and
+current limitations; future-oriented claims below are not completion claims.
+
 # nano-vLLM: A Production-Grade LLM Inference Engine from Scratch
 
 ## 1. Project Overview & Design Philosophy

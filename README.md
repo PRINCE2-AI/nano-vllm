@@ -5,6 +5,9 @@ prefill, continuous batching, and a small Qwen2-compatible model. It is intended
 as a learning project and an experimentation baseline, not a production serving
 replacement.
 
+See the [illustrated demo](docs/demo.md) for an example response, request flow,
+and measured GPU comparison.
+
 ## Features
 
 - Qwen2/Qwen2.5-style decoder-only model implementation with safetensors loading.
