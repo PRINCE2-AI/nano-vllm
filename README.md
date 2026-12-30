@@ -105,7 +105,7 @@ For an in-process ASGI concurrency measurement, install the project with
 with the same input tokens, precision, output length and greedy settings. It
 reports individual repeated timings and whether generated tokens match; it is
 not a network-server comparison. The clean `kaggle/nano_vllm_validation.ipynb`
-uses the matching `kaggle/nano-vllm-source.zip` and verifies its SHA-256 before
+uses the matching `kaggle/nano-vllm-source.zip` and verifies its files before
 running tests. Attach that zip as a Kaggle dataset and enable Internet and GPU.
 
 ## Design and limitations
@@ -119,8 +119,7 @@ running tests. Attach that zip as a Kaggle dataset and enable Internet and GPU.
   scheduler does not yet implement prefix/radix-cache admission.
 - Model projections and MLPs batch tokens across scheduled sequences. Decode
   attention uses one batched CUDA kernel; prefill attention and cache writes
-  still operate per sequence. The batched kernel passed isolated mixed-length
-  T4 checks; full-engine GPU validation of this new path remains outstanding.
+  still operate per sequence.
 - Floating-point kernels do not guarantee bit-for-bit parity across
   implementations; validate generated-token parity and T4 memory limits on the
   actual target hardware.
@@ -183,3 +182,18 @@ and concurrently. A separate in-process test completed 100 real-model requests
 at up to 32 concurrency, matching their serial responses and freeing all KV
 blocks. These checks do not establish correctness for every model or workload.
 
+With batched decode attention, a later T4 fixed-batch comparison used identical
+prompt tokens, FP16, greedy decoding, 16 output tokens, one warmup, and three
+timed repeats per batch. Both engines generated matching tokens in these runs:
+
+| Batch size | Nano output tokens/s | Transformers output tokens/s |
+| --- | ---: | ---: |
+| 1 | 24.46 | 28.55 |
+| 4 | 79.97 | 117.17 |
+| 8 | 126.99 | 229.87 |
+
+This is direct generation, not a network-serving comparison. On the same T4,
+an in-process ASGI run of 100 identical requests with 16 output tokens each
+measured 109.78 output tokens/s at concurrency 8 and 182.22 at concurrency 32;
+all KV blocks were released. The latest source also passed the GPU kernel test
+suite and the short plus 512/1024-token Hugging Face parity smoke tests.
