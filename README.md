@@ -8,6 +8,9 @@ replacement.
 See the [illustrated demo](docs/demo.md) for an example response, request flow,
 and measured GPU comparison.
 
+The project code is available under the [MIT License](LICENSE). Model weights
+and third-party dependencies have their own license terms.
+
 ## Features
 
 - Qwen2/Qwen2.5-style decoder-only model implementation with safetensors loading.
@@ -201,14 +204,47 @@ measured 109.78 output tokens/s at concurrency 8 and 182.22 at concurrency 32;
 all KV blocks were released. The latest source also passed the GPU kernel test
 suite and the short plus 512/1024-token Hugging Face parity smoke tests.
 
-The clean validation notebook was subsequently executed end to end on a T4.
-Its 27-test suite passed with the opt-in parity test skipped there; that parity
+An earlier clean validation notebook was executed end to end on a T4, before
+the HTTP benchmark reporting and additional test were added. Its 27-test suite
+passed with the opt-in parity test skipped there; that parity
 test then passed separately. Its 100-request in-process measurements were
 23.37, 106.64 and 176.06 output tokens/s at concurrency 1, 8 and 32,
 respectively. These are single-workload measurements, not production claims.
+
+The same opt-in Hugging Face parity test also passed on T4 with
+Qwen2.5-0.5B-Instruct. It covers a small set of prompts and the specific
+512- and 1024-token context cases in the test, not all inputs.
 
 A short T4 profiler sample of three warmed decode steps at batch size 8 found
 matrix multiplication dominated GPU time (about 63% for `aten::mm`); the paged
 decode kernel accounted for about 2%. Profiler event categories overlap, and
 this short sample alone does not establish end-to-end bottlenecks.
 
+## Local HTTP serving measurement
+
+On a Kaggle T4, the actual Uvicorn server was started on localhost using
+Qwen2.5-1.5B-Instruct in FP16. After a warmup request, the HTTP client sent 32
+identical prompts per concurrency level with up to 16 output tokens each.
+The client and server ran on the same machine:
+
+| Concurrent requests | Output tokens/s | Mean latency | p99 latency |
+| --- | ---: | ---: | ---: |
+| 1 | 23.62 | 0.677 s | 0.720 s |
+| 8 | 107.31 | 1.185 s | 1.392 s |
+| 32 | 171.18 | 2.714 s | 2.972 s |
+
+All requests completed and server metrics reported zero blocks in use. This
+single localhost run uses a small sample (so the p99 is effectively the maximum)
+and includes no external network or comparable HTTP baseline; it is not a
+production load test.
+
+## Packed projection experiment
+
+An exploratory T4 experiment combined attention Q/K/V and MLP gate/up weights
+into larger matrices. For the same prompt, 16 tokens and three alternating
+repeats, batch 1 measured 23.76 baseline vs 25.10 packed tokens/s; batch 8
+measured 124.14 vs 129.09. However, generated tokens did **not** match for
+either batch. The experiment also duplicates weights, increasing memory use.
+It was not adopted; a speed gain with different output is not a validated
+optimization. `benchmarks/experiment_packed_projections.py` reproduces the
+approach with per-repeat comparisons, subject to hardware and memory limits.

@@ -1,6 +1,7 @@
 import argparse
 import concurrent.futures
 import json
+import math
 import statistics
 import time
 import urllib.request
@@ -36,11 +37,15 @@ def main() -> None:
     parser.add_argument("--requests", type=int, default=32)
     parser.add_argument("--concurrency", type=int, nargs="+", default=[1, 4, 8, 16, 32])
     parser.add_argument("--max-tokens", type=int, default=128)
+    parser.add_argument("--warmup-requests", type=int, default=1)
     parser.add_argument("--prompt", default="Explain paged attention in one paragraph.")
     parser.add_argument("--output", default="benchmark-results/nanovllm.json")
     args = parser.parse_args()
-    if args.requests <= 0 or args.max_tokens <= 0 or any(value <= 0 for value in args.concurrency):
-        parser.error("requests, max-tokens, and concurrency values must be positive")
+    if args.requests <= 0 or args.max_tokens <= 0 or args.warmup_requests < 0 or any(value <= 0 for value in args.concurrency):
+        parser.error("requests, max-tokens and concurrency must be positive; warmup must be non-negative")
+
+    for _ in range(args.warmup_requests):
+        send_request(args.url, args.model, args.prompt, args.max_tokens)
 
     results = []
     for workers in args.concurrency:
@@ -60,10 +65,12 @@ def main() -> None:
                 "requests": args.requests,
                 "elapsed_seconds": total_time,
                 "requests_per_second": args.requests / total_time,
+                "output_tokens": generated_tokens,
                 "tokens_per_second": generated_tokens / total_time,
                 "mean_latency_seconds": statistics.mean(latencies),
+                "median_latency_seconds": statistics.median(latencies),
                 "p99_latency_seconds": sorted(latencies)[
-                    min(len(latencies) - 1, int(0.99 * len(latencies)))
+                    max(0, math.ceil(0.99 * len(latencies)) - 1)
                 ],
             }
         )
