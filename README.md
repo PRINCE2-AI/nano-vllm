@@ -238,6 +238,12 @@ single localhost run uses a small sample (so the p99 is effectively the maximum)
 and includes no external network or comparable HTTP baseline; it is not a
 production load test.
 
+A separate longer localhost run completed 500 identical requests at
+concurrency 32, with 32 output tokens per request, in 73.26 seconds: 218.42
+output tokens/s and 4.61 seconds mean latency. All KV blocks were free at the
+end. This remains a single short, fixed-prompt test on one T4, rather than a
+long-duration or external-network benchmark.
+
 ## Packed projection experiment
 
 An exploratory T4 experiment combined attention Q/K/V and MLP gate/up weights
