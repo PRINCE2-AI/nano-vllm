@@ -128,8 +128,10 @@ running tests. Attach that zip as a Kaggle dataset and enable Internet and GPU.
 - Reference counting and copy-on-write support shared KV blocks, but the
   scheduler does not yet implement prefix/radix-cache admission.
 - Model projections and MLPs batch tokens across scheduled sequences. Decode
-  attention uses one batched CUDA kernel; prefill attention and cache writes
-  still operate per sequence.
+  attention uses one batched CUDA kernel. Experimental prefill attention groups
+  chunks with equal positions and lengths; cache writes and KV reads remain per
+  sequence. The grouped prefill change has CPU tests but still needs GPU parity
+  and performance validation; no speedup is claimed.
 - Floating-point kernels do not guarantee bit-for-bit parity across
   implementations; validate generated-token parity and T4 memory limits on the
   actual target hardware.
