@@ -207,3 +207,8 @@ test then passed separately. Its 100-request in-process measurements were
 23.37, 106.64 and 176.06 output tokens/s at concurrency 1, 8 and 32,
 respectively. These are single-workload measurements, not production claims.
 
+A short T4 profiler sample of three warmed decode steps at batch size 8 found
+matrix multiplication dominated GPU time (about 63% for `aten::mm`); the paged
+decode kernel accounted for about 2%. Profiler event categories overlap, and
+this short sample alone does not establish end-to-end bottlenecks.
+
