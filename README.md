@@ -1,5 +1,9 @@
 # nano-vLLM
 
+From-scratch Qwen2/2.5 paged-KV inference engine with Triton kernels and an
+OpenAI-compatible SSE server. This is an independent experimental project, not
+a fork of `GeeeekExplorer/nano-vllm`.
+
 A compact inference engine built around fixed-size KV-cache blocks, chunked
 prefill, continuous batching, and a small Qwen2-compatible model. It is intended
 as a learning project and an experimentation baseline, not a production serving
