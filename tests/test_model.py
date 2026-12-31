@@ -84,6 +84,27 @@ class QwenModelTests(unittest.TestCase):
                     torch.testing.assert_close(batched, individual, atol=1e-5, rtol=1e-5)
             self.assertEqual(self.model([], batch_cache), [])
 
+    def test_batched_prefill_with_equal_and_mixed_chunk_lengths(self) -> None:
+        batch_cache = PagedKVCache(2, 12, 2, 2, 4, device=torch.device('cpu'), dtype=torch.float32)
+        single_cache = PagedKVCache(2, 12, 2, 2, 4, device=torch.device('cpu'), dtype=torch.float32)
+        stages = [
+            [ModelInput(1, [1, 2], [0, 1, 2], True, 0),
+             ModelInput(2, [6, 7], [3, 4, 5], True, 0),
+             ModelInput(3, [10], [6, 7, 8], True, 0)],
+            [ModelInput(1, [3, 4], [0, 1, 2], True, 2),
+             ModelInput(2, [8, 9], [3, 4, 5], True, 2),
+             ModelInput(3, [11, 12], [6, 7, 8], True, 1)],
+            [ModelInput(1, [5], [0, 1, 2], False, 4),
+             ModelInput(2, [10], [3, 4, 5], False, 4),
+             ModelInput(3, [13], [6, 7, 8], False, 3)],
+        ]
+        with torch.inference_mode():
+            for inputs in stages:
+                batched = self.model(inputs, batch_cache)
+                individual = [self.model([item], single_cache)[0] for item in inputs]
+                for actual, expected in zip(batched, individual):
+                    torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1e-5)
+
     def test_chunked_prefill_and_paged_decode_match_full_attention(self) -> None:
         with torch.inference_mode():
             full_cache = self.make_cache()
@@ -111,3 +132,4 @@ class QwenModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
