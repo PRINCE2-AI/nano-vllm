@@ -122,6 +122,23 @@ class Qwen2Attention(nn.Module):
             query.shape[1], self.num_heads * self.head_dim
         )
 
+    def attend_prefill_batch(self, queries: list[Tensor], keys: list[Tensor],
+                             values: list[Tensor], start_position: int) -> Tensor:
+        """Batch same-shaped chunks; each sequence retains its own causal mask."""
+        groups = self.num_heads // self.num_kv_heads
+        query = torch.stack(queries).transpose(1, 2)
+        key = torch.stack(keys).repeat_interleave(groups, dim=1)
+        value = torch.stack(values).repeat_interleave(groups, dim=1)
+        query_positions = start_position + torch.arange(query.shape[2], device=query.device)
+        key_positions = torch.arange(key.shape[2], device=query.device)
+        allowed = key_positions.unsqueeze(0) <= query_positions.unsqueeze(1)
+        scores = torch.matmul(query.float(), key.float().transpose(-1, -2)) / math.sqrt(self.head_dim)
+        scores = scores.masked_fill(~allowed[None, None, :, :], float('-inf'))
+        probabilities = torch.softmax(scores, dim=-1).to(query.dtype)
+        return torch.matmul(probabilities, value).transpose(1, 2).reshape(
+            len(queries), query.shape[2], self.num_heads * self.head_dim
+        )
+
 
 class Qwen2MLP(nn.Module):
     def __init__(self, dims: Qwen2Dimensions) -> None:
@@ -183,6 +200,7 @@ class Qwen2ForCausalLM(nn.Module):
             query, keys, values = layer.self_attn.project(normalized, positions)
             attended_parts = [None] * len(inputs)
             decode_indices = []
+            prefill_groups = {}
             query_parts = query.split(lengths)
             for index, (item, query_part, key_part, value_part) in enumerate(zip(
                 inputs, query_parts, keys.split(lengths), values.split(lengths)
@@ -192,12 +210,20 @@ class Qwen2ForCausalLM(nn.Module):
                 if not item.is_prefill and len(item.token_ids) == 1:
                     decode_indices.append(index)
                 else:
-                    full_keys, full_values = kv_cache.read_prefix(
-                        layer_index, item.block_table, context_length
-                    )
+                    prefill_groups.setdefault((item.position, len(item.token_ids)), []).append(index)
+            for (position, _), indices in prefill_groups.items():
+                cached = [kv_cache.read_prefix(layer_index, inputs[index].block_table,
+                          inputs[index].position + len(inputs[index].token_ids)) for index in indices]
+                if len(indices) == 1:
+                    index = indices[0]
                     attended_parts[index] = layer.self_attn.attend_prefill(
-                        query_part, full_keys, full_values, item.position
-                    )
+                        query_parts[index], *cached[0], position)
+                else:
+                    batch = layer.self_attn.attend_prefill_batch(
+                        [query_parts[index] for index in indices],
+                        [pair[0] for pair in cached], [pair[1] for pair in cached], position)
+                    for offset, index in enumerate(indices):
+                        attended_parts[index] = batch[offset]
             if decode_indices:
                 decoded = batched_paged_decode_attention(
                     torch.cat([query_parts[index] for index in decode_indices]),
@@ -215,3 +241,4 @@ class Qwen2ForCausalLM(nn.Module):
             dtype=torch.long, device=kv_cache.device,
         )
         return list(self.lm_head(self.model.norm(hidden.index_select(0, final_indices))).float().unbind(0))
+
