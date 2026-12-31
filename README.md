@@ -200,3 +200,10 @@ an in-process ASGI run of 100 identical requests with 16 output tokens each
 measured 109.78 output tokens/s at concurrency 8 and 182.22 at concurrency 32;
 all KV blocks were released. The latest source also passed the GPU kernel test
 suite and the short plus 512/1024-token Hugging Face parity smoke tests.
+
+The clean validation notebook was subsequently executed end to end on a T4.
+Its 27-test suite passed with the opt-in parity test skipped there; that parity
+test then passed separately. Its 100-request in-process measurements were
+23.37, 106.64 and 176.06 output tokens/s at concurrency 1, 8 and 32,
+respectively. These are single-workload measurements, not production claims.
+
